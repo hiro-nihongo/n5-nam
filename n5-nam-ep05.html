@@ -521,14 +521,34 @@ var S={
 };
 
 /* ---------------- speech ---------------- */
-var RATES=[0.85,0.7,1.0], rateIx=0, jaVoice=null;
+var AUDIO_BASE='https://hiro-nihongo.github.io/n5-nam/audio/';
+/* Teacher-recorded clips. Anything not here, or that fails to load, falls back to Web Speech. */
+var AUDIO={
+  "わたしは ナームです。わたしは タイじんです。ゆいさんは にほんじんです。ゆいさんは こうこうせいです。わたしも こうこうせいです。":'047e7ff1',
+  "ナームも こうこうせいです":'2573b0d1',
+  "わたしは ナームです":'278bf9c9',
+  "せんせい":'44ee3b02',
+  "ナームも がくせいです":'5080d1dc',
+  "アメリカ":'5ced23f4',
+  "プロイ":'63cb717c',
+  "トンも タイじんです":'69e2f6af',
+  "テレビ":'7a30a001',
+  "やま":'81e043f2',
+  "カメラ":'d006c3a7',
+  "ゆいは がくせいです":'d28e3b29',
+  "ともだち":'e96e6e20'
+};
+var aCache={}, aNow=null;
+var RATES=[0.85,0.7,1.0], rateIx=0, jaVoice=null, ttsOK=false;
 function initTTS(){
   if(!('speechSynthesis' in window))return;
   var vs=speechSynthesis.getVoices()||[];
   for(var i=0;i<vs.length;i++){if((vs[i].lang||'').toLowerCase().indexOf('ja')===0){jaVoice=vs[i];break}}
+  ttsOK=!!jaVoice||vs.length===0;
   if(vs.length&&!jaVoice){
+    /* Keep buttons that have a recorded clip: they work even with no Japanese voice. */
     var b=document.querySelectorAll('.spk');
-    for(var j=0;j<b.length;j++)b[j].classList.add('hide');
+    for(var j=0;j<b.length;j++)if(!AUDIO[b[j].dataset.say])b[j].classList.add('hide');
   }
 }
 if('speechSynthesis' in window){
@@ -537,17 +557,47 @@ if('speechSynthesis' in window){
 }else{
   document.addEventListener('DOMContentLoaded',function(){
     var b=document.querySelectorAll('.spk');
-    for(var j=0;j<b.length;j++)b[j].classList.add('hide');
+    for(var j=0;j<b.length;j++)if(!AUDIO[b[j].dataset.say])b[j].classList.add('hide');
   });
 }
 function say(text,btn){
-  if(!('speechSynthesis' in window))return;
-  speechSynthesis.cancel();
+  var rate=RATES[rateIx];
+  rateIx=(rateIx+1)%RATES.length;
+  if(aNow){try{aNow.pause()}catch(e){}aNow=null}
+  if('speechSynthesis' in window)speechSynthesis.cancel();
+  var stop=function(){if(btn)btn.classList.remove('playing')};
+  if(btn)btn.classList.add('playing');
+  var id=AUDIO[text];
+  if(id){
+    var a=aCache[id];
+    if(!a){a=aCache[id]=new Audio(AUDIO_BASE+id+'.mp3');a.preload='none'}
+    /* On failure, drop silently to Web Speech. The student never sees the switch. */
+    var fell=false;
+    var fall=function(){if(fell)return;fell=true;stop();ttsSay(text,btn,rate)};
+    a.playbackRate=rate;
+    a.preservesPitch=true;
+    a.mozPreservesPitch=true;
+    a.webkitPreservesPitch=true;
+    try{a.currentTime=0}catch(e){}
+    a.onended=stop;
+    a.onerror=fall;
+    aNow=a;
+    var p=a.play();
+    if(p&&p['catch'])p['catch'](fall);
+    return;
+  }
+  ttsSay(text,btn,rate);
+}
+function ttsSay(text,btn,rate){
+  /* No clip and no Japanese voice: hide the button rather than leave a dead one. */
+  if(!('speechSynthesis' in window)||!ttsOK){
+    if(btn){btn.classList.remove('playing');btn.classList.add('hide')}
+    return;
+  }
   var u=new SpeechSynthesisUtterance(text);
   u.lang='ja-JP';
   if(jaVoice)u.voice=jaVoice;
-  u.rate=RATES[rateIx];
-  rateIx=(rateIx+1)%RATES.length;
+  u.rate=rate;
   if(btn){
     btn.classList.add('playing');
     u.onend=u.onerror=function(){btn.classList.remove('playing')};
@@ -627,7 +677,7 @@ var QS=[
  q:'หน้าแรกในสมุดของ ナーム หลังโดนแก้แล้ว — บรรทัดไหนคือบรรทัดที่บอกว่า "ตัวเขาเองก็เหมือนกัน"',
  passage:['わたしは ナームです。','わたしは タイじんです。','ゆいさんは にほんじんです。','ゆいさんは こうこうせいです。','わたしも こうこうせいです。'],
  hint:'หาบรรทัดที่ขึ้นต้นด้วยคำที่แปลว่า "ฉัน" และมีคำช่วยที่แปลว่า "ก็...เหมือนกัน"',
- say:'わたしも こうこうせいです。',
+ say:'わたしは ナームです。わたしは タイじんです。ゆいさんは にほんじんです。ゆいさんは こうこうせいです。わたしも こうこうせいです。',
  opts:[
   {t:'บรรทัดที่ 2',ok:false,e:'ขึ้นต้นด้วย わたし ก็จริง แต่ใช้ は — เป็นการบอกเฉย ๆ ว่าตัวเองเป็นคนไทย ไม่ได้สื่อว่าเหมือนกับใคร'},
   {t:'บรรทัดที่ 5',ok:true,e:'ถูก — わたし คือตัวผู้เขียนเอง และ も บอกว่าเหมือนกับที่เพิ่งพูดในบรรทัดก่อนหน้า'},
